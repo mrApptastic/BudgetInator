@@ -1,0 +1,428 @@
+@page "/people"
+@inject GoogleSheetsService GoogleSheetsService
+@inject AppState AppState
+
+<PageTitle>People</PageTitle>
+
+<h1>People</h1>
+
+@if (AppState.SelectedSheet is null)
+{
+    <p>Select a sheet on the Sheets page first.</p>
+}
+else
+{
+    <p class="text-muted">Sheet: <strong>@AppState.SelectedSheet.Name</strong></p>
+
+    <div class="mb-3">
+        <button class="btn btn-primary" @onclick="LoadPeopleAsync" disabled="@isLoading">Refresh People</button>
+        <span class="ms-1">
+            <label class="form-check-label">
+                <input type="checkbox" class="form-check-input" checked="@checkAll" @onchange="ToggleSelectAll" />
+                Select All
+            </label>
+        </span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <div class="alert alert-success">@successMessage</div>
+    }
+
+    @if (isLoading)
+    {
+        <p><em>Loading...</em></p>
+    }
+    else if (people.Count == 0)
+    {
+        <p>No people found.</p>
+    }
+    else
+    {
+        <ul class="list-group mb-4">
+            @foreach (var person in people)
+            {
+                <li class="list-group-item">
+                    <div class="d-flex justify-content-between align-items-center gap-3">
+                        <label class="d-flex align-items-center gap-2 flex-grow-1" style="cursor:pointer;">
+                            <input type="checkbox" class="form-check-input" checked="@AppState.IsPersonSelected(person.Email)"
+                                   disabled="@(!person.Active)" @onchange="args => ToggleSelection(person, args)" />
+                            <span class="@(person.Active ? "" : "text-muted")">@(person.Active ? "☑" : "☐") @person.Name</span>
+                            <span class="text-muted">@person.Email</span>
+                        </label>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="form-check-label small text-nowrap">
+                                <input type="checkbox" class="form-check-input me-1" checked="@person.Active" @onchange="args => TogglePersonActiveAsync(person, args)" />
+                                Active
+                            </label>
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenEditDialog(person)">Edit</button>
+                        </div>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (editingPerson is not null)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Edit person</h5>
+                        <button type="button" class="btn-close" @onclick="CloseEditDialog"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Name</label>
+                                <input class="form-control" @bind="editingPerson.Name" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Email</label>
+                                <input class="form-control" @bind="editingPerson.Email" />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-check-label">
+                                    <input type="checkbox" class="form-check-input me-1" @bind="editingPerson.Active" />
+                                    Active
+                                </label>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 1</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_1" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 2</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_2" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 3</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_3" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 4</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_4" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 5</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_5" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 6</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_6" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 7</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_7" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 8</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_8" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 9</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_9" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Custom field 10</label>
+                                <input class="form-control" @bind="editingPerson.CustomField_10" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" @onclick="CloseEditDialog">Cancel</button>
+                        <button class="btn btn-primary" @onclick="SaveEditedPersonAsync" disabled="@isLoading">Save</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <h2>Add person</h2>
+    <div class="row g-2">
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.Name" placeholder="Name" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.Email" placeholder="Email" />
+        </div>
+        <div class="col-12 col-md-2 d-flex align-items-center">
+            <label class="form-check-label">
+                <input type="checkbox" class="form-check-input" @bind="newPerson.Active" /> Active
+            </label>
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_1" placeholder="Custom field 1" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_2" placeholder="Custom field 2" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_3" placeholder="Custom field 3" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_4" placeholder="Custom field 4" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_5" placeholder="Custom field 5" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_6" placeholder="Custom field 6" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_7" placeholder="Custom field 7" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_8" placeholder="Custom field 8" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_9" placeholder="Custom field 9" />
+        </div>
+        <div class="col-12 col-md-4">
+            <input class="form-control" @bind="newPerson.CustomField_10" placeholder="Custom field 10" />
+        </div>
+        <div class="col-12 col-md-4 d-flex align-items-end">
+            <button class="btn btn-secondary w-100" @onclick="AddPersonAsync" disabled="@isLoading">Add person</button>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly List<Person> people = [];
+    private Person newPerson = new();
+    private Person? editingPerson;
+    private Person? originalEditingPerson;
+    private bool isLoading;
+    private bool checkAll = false;
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPeopleAsync();
+    }
+
+    private async Task LoadPeopleAsync()
+    {
+        if (AppState.SelectedSheet is null)
+        {
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            people.Clear();
+            people.AddRange(await GoogleSheetsService.GetPeopleAsync(AppState.SelectedSheet.Id));
+            RefreshSelectAllState();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task AddPersonAsync()
+    {
+        if (AppState.SelectedSheet is null)
+        {
+            errorMessage = "No sheet selected.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(newPerson.Name) || string.IsNullOrWhiteSpace(newPerson.Email))
+        {
+            errorMessage = "Name and email are required.";
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            await GoogleSheetsService.AddPersonAsync(AppState.SelectedSheet.Id, newPerson);
+            successMessage = $"Added {newPerson.Name}.";
+            newPerson = new Person { Active = true };
+            await LoadPeopleAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenEditDialog(Person person)
+    {
+        originalEditingPerson = person;
+        editingPerson = new Person
+        {
+            Name = person.Name,
+            Email = person.Email,
+            Active = person.Active,
+            CustomField_1 = person.CustomField_1,
+            CustomField_2 = person.CustomField_2,
+            CustomField_3 = person.CustomField_3,
+            CustomField_4 = person.CustomField_4,
+            CustomField_5 = person.CustomField_5,
+            CustomField_6 = person.CustomField_6,
+            CustomField_7 = person.CustomField_7,
+            CustomField_8 = person.CustomField_8,
+            CustomField_9 = person.CustomField_9,
+            CustomField_10 = person.CustomField_10
+        };
+    }
+
+    private void CloseEditDialog()
+    {
+        editingPerson = null;
+        originalEditingPerson = null;
+    }
+
+    private async Task SaveEditedPersonAsync()
+    {
+        if (editingPerson is null || originalEditingPerson is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(editingPerson.Name) || string.IsNullOrWhiteSpace(editingPerson.Email))
+        {
+            errorMessage = "Name and email are required.";
+            return;
+        }
+
+        if (AppState.SelectedSheet is null)
+        {
+            errorMessage = "No sheet selected.";
+            return;
+        }
+
+        var wasSelected = AppState.IsPersonSelected(originalEditingPerson.Email);
+        AppState.SetPersonSelected(originalEditingPerson, false);
+
+        try
+        {
+            isLoading = true;
+            await GoogleSheetsService.UpdatePersonAsync(AppState.SelectedSheet.Id, originalEditingPerson, editingPerson);
+            if (editingPerson.Active && wasSelected)
+            {
+                AppState.SetPersonSelected(editingPerson, true);
+            }
+
+            successMessage = $"Saved changes for {editingPerson.Name}.";
+            CloseEditDialog();
+            await LoadPeopleAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task TogglePersonActiveAsync(Person person, ChangeEventArgs args)
+    {
+        var isActive = args.Value is bool b && b;
+        var wasSelected = AppState.IsPersonSelected(person.Email);
+
+        var updatedPerson = new Person
+        {
+            Name = person.Name,
+            Email = person.Email,
+            Active = isActive,
+            CustomField_1 = person.CustomField_1,
+            CustomField_2 = person.CustomField_2,
+            CustomField_3 = person.CustomField_3,
+            CustomField_4 = person.CustomField_4,
+            CustomField_5 = person.CustomField_5
+        };
+
+        if (AppState.SelectedSheet is null)
+        {
+            return;
+        }
+
+        try
+        {
+            isLoading = true;
+            await GoogleSheetsService.UpdatePersonAsync(AppState.SelectedSheet.Id, person, updatedPerson);
+            AppState.SetPersonSelected(person, false);
+            if (wasSelected && isActive)
+            {
+                AppState.SetPersonSelected(updatedPerson, true);
+            }
+
+            person.Active = isActive;
+            RefreshSelectAllState();
+            await LoadPeopleAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ToggleSelection(Person person, ChangeEventArgs args)
+    {
+        var isSelected = args.Value is bool b && b;
+        if (!person.Active)
+        {
+            AppState.SetPersonSelected(person, false);
+            RefreshSelectAllState();
+            return;
+        }
+
+        AppState.SetPersonSelected(person, isSelected);
+        RefreshSelectAllState();
+    }
+
+    private void ToggleSelectAll(ChangeEventArgs args)
+    {
+        checkAll = args.Value is bool b && b;
+        foreach (var person in people)
+        {
+            if (!person.Active)
+            {
+                AppState.SetPersonSelected(person, false);
+                continue;
+            }
+
+            AppState.SetPersonSelected(person, checkAll);
+        }
+
+        RefreshSelectAllState();
+    }
+
+    private void RefreshSelectAllState()
+    {
+        var activePeople = people.Where(person => person.Active).ToList();
+        checkAll = activePeople.Count > 0 && activePeople.All(person => AppState.IsPersonSelected(person.Email));
+    }
+}
