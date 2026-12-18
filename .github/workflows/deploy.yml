@@ -34,7 +34,7 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: Publish
-        run: dotnet publish BudgetInator.App/BudgetInator.App.csproj --configuration Release -o publish
+        run: dotnet publish App/BudgetInator.App.csproj --configuration Release -o publish
 
       - name: Configure GitHub Pages output
         shell: bash
